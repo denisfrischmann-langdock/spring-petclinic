@@ -181,13 +181,53 @@ class AppointmentServiceTests {
 	}
 
 	@Test
-	void slotEarlierTodayIsRejectedAsPast() {
-		assertSingleError(validate(this.service, visit(TODAY, LocalTime.of(10, 0))), "startTime", "appointment.inPast");
+	void slotEarlierTodayIsRejected() {
+		assertSingleError(validate(this.service, visit(TODAY, LocalTime.of(10, 0))), "date", "typeMismatch.visitDate");
 	}
 
 	@Test
-	void laterSlotTodayIsAccepted() {
-		assertThat(validate(this.service, visit(TODAY, LocalTime.of(10, 30))).hasErrors()).isFalse();
+	void laterSlotTodayIsRejectedBecauseBookingsStartTomorrow() {
+		assertSingleError(validate(this.service, visit(TODAY, LocalTime.of(16, 0))), "date", "typeMismatch.visitDate");
+	}
+
+	@Test
+	void pastDateIsRejected() {
+		assertSingleError(validate(this.service, visit(TODAY.minusDays(1), LocalTime.of(16, 0))), "date",
+				"typeMismatch.visitDate");
+	}
+
+	@Test
+	void missingDateIsRejected() {
+		assertSingleError(validate(this.service, visit(null, LocalTime.of(9, 0))), "date", "appointment.dateRequired");
+	}
+
+	@Test
+	void existingDateErrorIsNotDuplicated() {
+		Visit visit = visit(TODAY, LocalTime.of(16, 0));
+		Errors errors = new BeanPropertyBindingResult(visit, "visit");
+		errors.rejectValue("date", "typeMismatch.visitDate");
+		this.service.validateBooking(visit, errors);
+		assertThat(errors.getErrorCount()).isEqualTo(1);
+	}
+
+	@Test
+	void bindingErrorOnSlotIsNotFollowedBySlotRequired() {
+		Visit visit = visit(TOMORROW, null);
+		Errors errors = new BeanPropertyBindingResult(visit, "visit");
+		errors.rejectValue("startTime", "typeMismatch.startTime");
+		this.service.validateBooking(visit, errors);
+		assertThat(errors.getFieldErrors("startTime")).hasSize(1);
+		assertThat(errors.getFieldError("startTime").getCode()).isEqualTo("typeMismatch.startTime");
+	}
+
+	@Test
+	void nextBookableWorkingDaySkipsWeekend() {
+		// clock is Wednesday 2025-06-11
+		assertThat(this.service.earliestBookableDate()).isEqualTo(TOMORROW);
+		assertThat(this.service.nextBookableWorkingDay()).isEqualTo(TOMORROW);
+		AppointmentService friday = new AppointmentService(this.appointments, this.vets,
+				Clock.fixed(Instant.parse("2025-06-13T10:00:00Z"), ZoneOffset.UTC));
+		assertThat(friday.nextBookableWorkingDay()).isEqualTo(LocalDate.of(2025, 6, 16));
 	}
 
 	@Test
@@ -231,14 +271,14 @@ class AppointmentServiceTests {
 	}
 
 	@Test
-	void freeSlotsTodayExcludeStartedSlots() {
-		given(this.appointments.findByVetIdAndDate(1, TODAY)).willReturn(List.of(booked(TODAY, LocalTime.of(11, 0))));
-		given(this.appointments.existsByVetIdAndDateAndStartTime(1, TODAY, LocalTime.of(11, 0))).willReturn(true);
-		List<LocalTime> free = this.service.findFreeSlots(1, TODAY);
-		assertThat(free).first().isEqualTo(LocalTime.of(10, 30));
-		assertThat(free).doesNotContain(LocalTime.of(8, 0), LocalTime.of(10, 0), LocalTime.of(11, 0));
-		// 10:30 .. 16:30 = 13 slots, minus the booked 11:00
-		assertThat(free).hasSize(12);
+	void freeSlotsEmptyForToday() {
+		assertThat(this.service.findFreeSlots(1, TODAY)).isEmpty();
+	}
+
+	@Test
+	void freeSlotsEmptyForUnknownVet() {
+		given(this.vets.findById(999)).willReturn(Optional.empty());
+		assertThat(this.service.findFreeSlots(999, TOMORROW)).isEmpty();
 	}
 
 	@Test

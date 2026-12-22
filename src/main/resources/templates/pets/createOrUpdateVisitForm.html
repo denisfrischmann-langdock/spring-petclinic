@@ -58,7 +58,8 @@
               data-hint-none=#{noFreeSlots},
               data-hint-available=#{slotLength},
               data-hint-loading=#{loadingSlots},
-              data-hint-failed=#{slotsLoadFailed}">
+              data-hint-failed=#{slotsLoadFailed},
+              data-hint-weekend=#{appointment.weekend}">
             <option value="" th:text="#{selectSlot}">Choose a time slot</option>
             <option th:each="slot : ${freeSlots}" th:value="${#temporals.format(slot, 'HH:mm')}"
               th:text="${#temporals.format(slot, 'HH:mm')}">08:00</option>
@@ -140,8 +141,14 @@
           setHint(slotSelect.dataset.hintChoose);
           return;
         }
+        var day = new Date(date + "T00:00:00").getDay();
+        if (day === 0 || day === 6) {
+          requestCounter++;
+          resetOptions([]);
+          setHint(slotSelect.dataset.hintWeekend);
+          return;
+        }
         var requestId = ++requestCounter;
-        slotSelect.disabled = true;
         setHint(slotSelect.dataset.hintLoading);
         var url = slotSelect.dataset.url + "?vetId=" + encodeURIComponent(vetId) + "&date=" + encodeURIComponent(date);
         fetch(url, { headers: { "Accept": "application/json" } })
@@ -162,11 +169,6 @@
             if (requestId === requestCounter) {
               resetOptions([]);
               setHint(slotSelect.dataset.hintFailed);
-            }
-          })
-          .finally(function () {
-            if (requestId === requestCounter) {
-              slotSelect.disabled = false;
             }
           });
       }

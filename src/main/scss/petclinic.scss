@@ -263,5 +263,30 @@ hr {
 .slot-hint {
   display: block;
   margin-top: 5px;
+  margin-bottom: 10px;
   color: $spring-grey;
 }
+
+/* Form validation feedback */
+.has-error .help-inline,
+.has-error .form-control-feedback {
+  display: inline-block;
+  margin-top: 4px;
+  color: #c9302c;
+}
+
+.has-error .form-control-feedback {
+  margin-right: 4px;
+}
+
+.has-error .form-control {
+  border-color: #c9302c;
+}
+
+/* Visits table nested in the owner details */
+.owner-visits th,
+.owner-visits td {
+  padding: 2px 16px 2px 0;
+  white-space: nowrap;
+}
+

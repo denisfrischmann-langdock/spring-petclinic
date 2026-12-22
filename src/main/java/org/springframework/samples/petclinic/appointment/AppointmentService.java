@@ -17,7 +17,6 @@ package org.springframework.samples.petclinic.appointment;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -62,14 +61,14 @@ public class AppointmentService {
 	 * @param vetId the id of the vet
 	 * @param date the day
 	 * @return the free slot start times in chronological order; empty if an argument is
-	 * {@code null}, the day is a weekend or lies in the past
+	 * {@code null}, the vet is unknown, the day is a weekend or before
+	 * {@link #earliestBookableDate()}
 	 */
 	public List<LocalTime> findFreeSlots(Integer vetId, LocalDate date) {
 		if (vetId == null || date == null || !TimeSlots.isWorkingDay(date)) {
 			return List.of();
 		}
-		LocalDateTime now = LocalDateTime.now(this.clock);
-		if (date.isBefore(now.toLocalDate())) {
+		if (date.isBefore(earliestBookableDate()) || this.vets.findById(vetId).isEmpty()) {
 			return List.of();
 		}
 		Set<LocalTime> booked = this.appointments.findByVetIdAndDate(vetId, date)
@@ -77,11 +76,7 @@ public class AppointmentService {
 			.map(Visit::getStartTime)
 			.filter(Objects::nonNull)
 			.collect(Collectors.toSet());
-		return TimeSlots.all()
-			.stream()
-			.filter((slot) -> !booked.contains(slot))
-			.filter((slot) -> date.atTime(slot).isAfter(now))
-			.toList();
+		return TimeSlots.all().stream().filter((slot) -> !booked.contains(slot)).toList();
 	}
 
 	/**
@@ -94,14 +89,23 @@ public class AppointmentService {
 		Vet vet = visit.getVet();
 		LocalDate date = visit.getDate();
 		LocalTime startTime = visit.getStartTime();
-		if (vet == null) {
+		// skip "required" errors when binding already rejected the submitted value
+		if (vet == null && !errors.hasFieldErrors("vet")) {
 			errors.rejectValue("vet", "appointment.vetRequired");
 		}
-		if (startTime == null) {
+		if (startTime == null && !errors.hasFieldErrors("startTime")) {
 			errors.rejectValue("startTime", "appointment.slotRequired");
 		}
-		if (date != null && !TimeSlots.isWorkingDay(date)) {
+		if (date == null) {
+			if (!errors.hasFieldErrors("date")) {
+				errors.rejectValue("date", "appointment.dateRequired");
+			}
+		}
+		else if (!TimeSlots.isWorkingDay(date)) {
 			errors.rejectValue("date", "appointment.weekend");
+		}
+		else if (date.isBefore(earliestBookableDate()) && !errors.hasFieldErrors("date")) {
+			errors.rejectValue("date", "typeMismatch.visitDate");
 		}
 		if (startTime == null) {
 			return;
@@ -110,17 +114,35 @@ public class AppointmentService {
 			errors.rejectValue("startTime", "appointment.outsideHours");
 			return;
 		}
-		if (date == null) {
-			return;
-		}
-		if (date.atTime(startTime).isBefore(LocalDateTime.now(this.clock))) {
-			errors.rejectValue("startTime", "appointment.inPast");
+		if (date == null || errors.hasFieldErrors("date")) {
 			return;
 		}
 		if (vet != null && vet.getId() != null && visit.isNew()
 				&& this.appointments.existsByVetIdAndDateAndStartTime(vet.getId(), date, startTime)) {
 			errors.rejectValue("startTime", "appointment.doubleBooked");
 		}
+	}
+
+	/**
+	 * Appointments can be booked from tomorrow on (same-day bookings are handled by
+	 * phone, matching the existing "visit date must be in the future" rule).
+	 * @return the first day that can be booked
+	 */
+	public LocalDate earliestBookableDate() {
+		return LocalDate.now(this.clock).plusDays(1);
+	}
+
+	/**
+	 * Returns the first working day on which appointments can be booked; used as the
+	 * default date of the visit form.
+	 * @return the first bookable weekday
+	 */
+	public LocalDate nextBookableWorkingDay() {
+		LocalDate day = earliestBookableDate();
+		while (!TimeSlots.isWorkingDay(day)) {
+			day = day.plusDays(1);
+		}
+		return day;
 	}
 
 	/**

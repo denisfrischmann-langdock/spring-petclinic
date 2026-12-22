@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.springframework.samples.petclinic.owner.Visit;
+
 /**
  * Opening hours of the clinic and the fixed grid of bookable appointment slots.
  *
@@ -43,7 +45,7 @@ public final class TimeSlots {
 	/**
 	 * Length of every appointment slot.
 	 */
-	public static final Duration SLOT_LENGTH = Duration.ofMinutes(30);
+	public static final Duration SLOT_LENGTH = Visit.APPOINTMENT_LENGTH;
 
 	private static final List<LocalTime> ALL_SLOTS = createSlots();
 

@@ -21,7 +21,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -42,9 +41,9 @@ class AppointmentController {
 
 	private final Clock clock;
 
-	AppointmentController(AppointmentService appointments, ObjectProvider<Clock> clock) {
+	AppointmentController(AppointmentService appointments, Clock clock) {
 		this.appointments = appointments;
-		this.clock = clock.getIfAvailable(Clock::systemDefaultZone);
+		this.clock = clock;
 	}
 
 	@GetMapping("/schedule")
@@ -52,13 +51,14 @@ class AppointmentController {
 			required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, Model model) {
 		LocalDate today = LocalDate.now(this.clock);
 		LocalDate day = (date != null) ? date : today;
-		List<VetSchedule> schedules = this.appointments.getSchedule(day);
+		boolean workingDay = TimeSlots.isWorkingDay(day);
+		List<VetSchedule> schedules = workingDay ? this.appointments.getSchedule(day) : List.of();
 		model.addAttribute("date", day);
 		model.addAttribute("today", today);
 		model.addAttribute("previousDay", day.minusDays(1));
 		model.addAttribute("nextDay", day.plusDays(1));
-		model.addAttribute("workingDay", TimeSlots.isWorkingDay(day));
-		model.addAttribute("schedules", (schedules != null) ? schedules : List.of());
+		model.addAttribute("workingDay", workingDay);
+		model.addAttribute("schedules", schedules);
 		model.addAttribute("timeSlots", TimeSlots.all());
 		return "schedule/daySchedule";
 	}
@@ -68,11 +68,7 @@ class AppointmentController {
 	public List<String> freeSlots(@RequestParam(name = "vetId", required = false) Integer vetId,
 			@RequestParam(name = "date",
 					required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-		List<LocalTime> slots = this.appointments.findFreeSlots(vetId, date);
-		if (slots == null) {
-			return List.of();
-		}
-		return slots.stream().map(SLOT_FORMAT::format).toList();
+		return this.appointments.findFreeSlots(vetId, date).stream().map(SLOT_FORMAT::format).toList();
 	}
 
 }

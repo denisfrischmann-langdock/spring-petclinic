@@ -16,10 +16,12 @@
 package org.springframework.samples.petclinic.owner;
 
 import java.beans.PropertyEditorSupport;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -51,15 +53,21 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 class VisitController {
 
+	/** Name of the unique constraint guarding against double booked vets. */
+	private static final String DOUBLE_BOOKING_CONSTRAINT = "unique_vet_appointment";
+
 	private static final String VIEW_VISIT_FORM = "pets/createOrUpdateVisitForm";
 
 	private final OwnerRepository owners;
 
 	private final AppointmentService appointments;
 
-	public VisitController(OwnerRepository owners, AppointmentService appointments) {
+	private final Clock clock;
+
+	public VisitController(OwnerRepository owners, AppointmentService appointments, Clock clock) {
 		this.owners = owners;
 		this.appointments = appointments;
+		this.clock = clock;
 	}
 
 	@InitBinder
@@ -91,13 +99,14 @@ class VisitController {
 		model.put("owner", owner);
 
 		Visit visit = new Visit();
+		visit.setDate(this.appointments.nextBookableWorkingDay());
 		pet.addVisit(visit);
 		return visit;
 	}
 
 	@ModelAttribute("minVisitDate")
 	public LocalDate minVisitDate() {
-		return LocalDate.now().plusDays(1);
+		return LocalDate.now(this.clock).plusDays(1);
 	}
 
 	@ModelAttribute("vets")
@@ -118,7 +127,7 @@ class VisitController {
 	@PostMapping("/owners/{ownerId}/pets/{petId}/visits/new")
 	public String processNewVisitForm(@ModelAttribute Owner owner, @PathVariable int petId, @Valid Visit visit,
 			BindingResult result, Model model, RedirectAttributes redirectAttributes) {
-		if (visit.getDate() != null && !visit.getDate().isAfter(LocalDate.now())) {
+		if (visit.getDate() != null && !visit.getDate().isAfter(LocalDate.now(this.clock))) {
 			result.rejectValue("date", "typeMismatch.visitDate");
 		}
 		this.appointments.validateBooking(visit, result);
@@ -133,6 +142,9 @@ class VisitController {
 			this.owners.save(owner);
 		}
 		catch (DataIntegrityViolationException ex) {
+			if (!isDoubleBooking(ex)) {
+				throw ex;
+			}
 			// another booking for the same vet and slot won the race
 			result.rejectValue("startTime", "appointment.doubleBooked");
 			addFreeSlots(visit, model);
@@ -142,13 +154,15 @@ class VisitController {
 		return "redirect:/owners/{ownerId}";
 	}
 
+	private static boolean isDoubleBooking(DataIntegrityViolationException ex) {
+		String message = String.valueOf(ex.getMostSpecificCause().getMessage()).toLowerCase(Locale.ROOT);
+		return message.contains(DOUBLE_BOOKING_CONSTRAINT);
+	}
+
 	private void addFreeSlots(Visit visit, Model model) {
 		List<LocalTime> freeSlots = List.of();
 		if (visit.getVet() != null && visit.getDate() != null) {
-			List<LocalTime> found = this.appointments.findFreeSlots(visit.getVet().getId(), visit.getDate());
-			if (found != null) {
-				freeSlots = found;
-			}
+			freeSlots = this.appointments.findFreeSlots(visit.getVet().getId(), visit.getDate());
 		}
 		model.addAttribute("freeSlots", freeSlots);
 	}
@@ -180,8 +194,7 @@ class VisitController {
 				setValue(null);
 				return;
 			}
-			Optional<Vet> vet = this.appointments.findVet(id);
-			setValue((vet != null) ? vet.orElse(null) : null);
+			setValue(this.appointments.findVet(id).orElse(null));
 		}
 
 		@Override

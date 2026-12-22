@@ -15,11 +15,11 @@
  */
 package org.springframework.samples.petclinic.owner;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.samples.petclinic.appointment.TimeSlots;
 import org.springframework.samples.petclinic.model.BaseEntity;
 import org.springframework.samples.petclinic.vet.Vet;
 
@@ -40,6 +40,9 @@ import jakarta.validation.constraints.Size;
 @Entity
 @Table(name = "visits")
 public class Visit extends BaseEntity {
+
+	/** Length of an appointment slot. */
+	public static final Duration APPOINTMENT_LENGTH = Duration.ofMinutes(30);
 
 	@Column(name = "visit_date")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
@@ -109,7 +112,7 @@ public class Visit extends BaseEntity {
 	 * booked
 	 */
 	public LocalTime getEndTime() {
-		return (this.startTime != null) ? this.startTime.plus(TimeSlots.SLOT_LENGTH) : null;
+		return (this.startTime != null) ? this.startTime.plus(APPOINTMENT_LENGTH) : null;
 	}
 
 }

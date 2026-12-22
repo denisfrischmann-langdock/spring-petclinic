@@ -16,6 +16,7 @@
 
 package org.springframework.samples.petclinic.owner;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
@@ -37,7 +38,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.samples.petclinic.appointment.AppointmentService;
 import org.springframework.samples.petclinic.vet.Vet;
@@ -45,6 +49,7 @@ import org.springframework.test.context.aot.DisabledInAotMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -59,6 +64,7 @@ import org.springframework.validation.Errors;
  * @author Wick Dynex
  */
 @WebMvcTest(VisitController.class)
+@Import(VisitControllerTests.ClockConfiguration.class)
 @DisabledInNativeImage
 @DisabledInAotMode
 class VisitControllerTests {
@@ -72,6 +78,16 @@ class VisitControllerTests {
 
 	private static final int TEST_VET_ID = 3;
 
+	@TestConfiguration
+	static class ClockConfiguration {
+
+		@Bean
+		Clock clock() {
+			return Clock.systemDefaultZone();
+		}
+
+	}
+
 	@MockitoBean
 	private OwnerRepository owners;
 
@@ -82,6 +98,7 @@ class VisitControllerTests {
 
 	@BeforeEach
 	void init() {
+		given(this.appointments.nextBookableWorkingDay()).willReturn(LocalDate.now().plusDays(1));
 		Owner owner = new Owner();
 		Pet pet = new Pet();
 		owner.addPet(pet);
@@ -238,7 +255,10 @@ class VisitControllerTests {
 
 	@Test
 	void processNewVisitFormHandlesConcurrentDoubleBooking() throws Exception {
-		willThrow(new DataIntegrityViolationException("duplicate slot")).given(this.owners).save(any(Owner.class));
+		willThrow(new DataIntegrityViolationException(
+				"Unique index or primary key violation: \"PUBLIC.UNIQUE_VET_APPOINTMENT_INDEX_A\""))
+			.given(this.owners)
+			.save(any(Owner.class));
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
 				.param("date", LocalDate.now().plusDays(1).toString())
@@ -261,6 +281,22 @@ class VisitControllerTests {
 				.param("description", "Visit Description"))
 			.andExpect(status().is3xxRedirection());
 		verify(this.appointments).validateBooking(argThat(v -> v.getVet() == null), any(Errors.class));
+	}
+
+	@Test
+	void unrelatedIntegrityViolationIsNotReportedAsDoubleBooking() {
+		Vet vet = new Vet();
+		vet.setId(1);
+		given(this.appointments.findVet(1)).willReturn(Optional.of(vet));
+		willThrow(new DataIntegrityViolationException("FK violation: FK_VISITS_VETS")).given(this.owners)
+			.save(any(Owner.class));
+		assertThatThrownBy(
+				() -> mockMvc.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+					.param("date", LocalDate.now().plusDays(1).toString())
+					.param("vet", "1")
+					.param("startTime", "09:00")
+					.param("description", "Visit Description")))
+			.hasRootCauseInstanceOf(DataIntegrityViolationException.class);
 	}
 
 }
