@@ -15,13 +15,18 @@
  */
 package org.springframework.samples.petclinic.owner;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.samples.petclinic.model.BaseEntity;
+import org.springframework.samples.petclinic.vet.Vet;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -36,6 +41,9 @@ import jakarta.validation.constraints.Size;
 @Table(name = "visits")
 public class Visit extends BaseEntity {
 
+	/** Length of an appointment slot. */
+	public static final Duration APPOINTMENT_LENGTH = Duration.ofMinutes(30);
+
 	@Column(name = "visit_date")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
 	private LocalDate date;
@@ -43,6 +51,21 @@ public class Visit extends BaseEntity {
 	@NotBlank
 	@Size(max = 255)
 	private String description;
+
+	/**
+	 * The veterinarian the visit is booked with. May be {@code null} for legacy visits
+	 * recorded before appointments were introduced.
+	 */
+	@ManyToOne
+	@JoinColumn(name = "vet_id")
+	private Vet vet;
+
+	/**
+	 * Start of the booked 30 minute time slot. May be {@code null} for legacy visits.
+	 */
+	@Column(name = "start_time")
+	@DateTimeFormat(pattern = "HH:mm")
+	private LocalTime startTime;
 
 	/**
 	 * Creates a new instance of Visit for tomorrow
@@ -65,6 +88,31 @@ public class Visit extends BaseEntity {
 
 	public void setDescription(String description) {
 		this.description = description;
+	}
+
+	public Vet getVet() {
+		return this.vet;
+	}
+
+	public void setVet(Vet vet) {
+		this.vet = vet;
+	}
+
+	public LocalTime getStartTime() {
+		return this.startTime;
+	}
+
+	public void setStartTime(LocalTime startTime) {
+		this.startTime = startTime;
+	}
+
+	/**
+	 * Returns the end of the booked time slot.
+	 * @return the start time plus the slot length, or {@code null} if no time slot is
+	 * booked
+	 */
+	public LocalTime getEndTime() {
+		return (this.startTime != null) ? this.startTime.plus(APPOINTMENT_LENGTH) : null;
 	}
 
 }

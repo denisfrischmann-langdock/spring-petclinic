@@ -57,20 +57,26 @@
         </dl>
       </td>
       <td valign="top">
-        <table class="table-condensed">
+        <table class="table-condensed owner-visits">
           <thead>
             <tr>
               <th th:text="#{visitDate}">Visit Date</th>
+              <th th:text="#{time}">Time</th>
+              <th th:text="#{veterinarian}">Veterinarian</th>
               <th th:text="#{description}">Description</th>
             </tr>
           </thead>
           <tr th:each="visit : ${pet.visits}">
             <td th:text="${#temporals.format(visit.date, 'yyyy-MM-dd')}"></td>
+            <td
+              th:text="${visit.startTime != null} ? ${#temporals.format(visit.startTime, 'HH:mm') + ' - ' + #temporals.format(visit.endTime, 'HH:mm')} : ''">
+            </td>
+            <td th:text="${visit.vet != null} ? ${visit.vet.firstName + ' ' + visit.vet.lastName} : ''"></td>
             <td th:text="${visit?.description}"></td>
           </tr>
           <tr>
             <td><a th:href="@{__${owner.id}__/pets/__${pet.id}__/edit}" th:text="#{editPet}">Edit Pet</a></td>
-            <td><a th:href="@{__${owner.id}__/pets/__${pet.id}__/visits/new}" th:text="#{addVisit}">Add Visit</a></td>
+            <td colspan="3"><a th:href="@{__${owner.id}__/pets/__${pet.id}__/visits/new}" th:text="#{addVisit}">Add Visit</a></td>
           </tr>
         </table>
       </td>

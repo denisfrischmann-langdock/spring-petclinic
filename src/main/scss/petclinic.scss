@@ -212,3 +212,81 @@ hr {
 @import "typography.scss";
 @import "header.scss";
 @import "responsive.scss";
+
+/* Vet appointment schedule */
+.schedule-nav {
+  margin-bottom: 20px;
+
+  .schedule-nav-btn {
+    margin-top: 0;
+  }
+}
+
+.schedule-table {
+  table-layout: fixed;
+  background-color: #fff;
+
+  .schedule-time {
+    width: 120px;
+    white-space: nowrap;
+  }
+
+  td.schedule-slot {
+    font-size: 13px;
+    vertical-align: top;
+  }
+
+  td.schedule-free {
+    color: $spring-grey;
+  }
+
+  td.schedule-booked {
+    background-color: lighten($spring-green, 38%);
+    border-left: 3px solid $spring-green;
+  }
+
+  .schedule-pet {
+    font-weight: bold;
+  }
+
+  .schedule-owner,
+  .schedule-description {
+    color: $spring-brown;
+  }
+
+  .schedule-count {
+    color: $spring-light-grey;
+    font-weight: normal;
+  }
+}
+
+.slot-hint {
+  display: block;
+  margin-top: 5px;
+  margin-bottom: 10px;
+  color: $spring-grey;
+}
+
+/* Form validation feedback */
+.has-error .help-inline,
+.has-error .form-control-feedback {
+  display: inline-block;
+  margin-top: 4px;
+  color: #c9302c;
+}
+
+.has-error .form-control-feedback {
+  margin-right: 4px;
+}
+
+.has-error .form-control {
+  border-color: #c9302c;
+}
+
+/* Visits table nested in the owner details */
+.owner-visits th,
+.owner-visits td {
+  padding: 2px 16px 2px 0;
+  white-space: nowrap;
+}
+

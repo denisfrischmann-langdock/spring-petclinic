@@ -51,3 +51,39 @@ INSERT INTO visits (pet_id, visit_date, description) SELECT 7, '2010-03-04', 'ra
 INSERT INTO visits (pet_id, visit_date, description) SELECT 8, '2011-03-04', 'rabies shot' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=2);
 INSERT INTO visits (pet_id, visit_date, description) SELECT 8, '2009-06-04', 'neutered' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=3);
 INSERT INTO visits (pet_id, visit_date, description) SELECT 7, '2008-09-04', 'spayed' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=4);
+
+-- Vet appointments relative to the current week (Monday = start of week);
+-- the unique (vet_id, visit_date, start_time) constraint makes re-runs idempotent
+INSERT INTO visits (pet_id, visit_date, start_time, vet_id, description) VALUES
+  (1, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 0, TIME '08:30', 1, 'annual check-up'),
+  (3, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 0, TIME '09:00', 2, 'vaccination'),
+  (5, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 0, TIME '10:30', 3, 'dental cleaning'),
+  (10, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 0, TIME '14:00', 4, 'limping on front leg'),
+  (12, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 0, TIME '15:30', 6, 'skin rash'),
+  (2, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 1, TIME '08:00', 1, 'weight check'),
+  (4, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 1, TIME '09:30', 5, 'x-ray follow-up'),
+  (6, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 1, TIME '11:00', 3, 'surgery consultation'),
+  (9, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 1, TIME '13:30', 2, 'feather plucking'),
+  (13, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 1, TIME '16:00', 6, 'vaccination'),
+  (11, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 2, TIME '08:00', 4, 'wing injury'),
+  (12, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 2, TIME '09:00', 1, 'annual check-up'),
+  (1, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 2, TIME '10:00', 2, 'ear infection'),
+  (3, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 2, TIME '11:30', 5, 'radiology screening'),
+  (10, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 2, TIME '14:30', 3, 'tooth extraction'),
+  (5, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 2, TIME '16:30', 6, 'shedding problems'),
+  (4, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 3, TIME '08:30', 6, 'deworming'),
+  (13, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 3, TIME '10:00', 3, 'post-surgery check'),
+  (6, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 3, TIME '11:00', 1, 'scale rot treatment'),
+  (2, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 3, TIME '13:00', 4, 'nail trimming'),
+  (9, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 3, TIME '15:00', 5, 'x-ray of wing'),
+  (10, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 4, TIME '08:00', 2, 'allergy test'),
+  (1, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 4, TIME '09:30', 4, 'stitches removal'),
+  (11, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 4, TIME '10:30', 1, 'beak check'),
+  (3, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 4, TIME '12:00', 6, 'microchipping'),
+  (12, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 4, TIME '14:00', 5, 'ultrasound'),
+  (4, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 4, TIME '16:00', 3, 'dental check'),
+  (5, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 7, TIME '09:00', 1, 'follow-up check'),
+  (2, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 7, TIME '10:00', 3, 'vaccination'),
+  (13, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 8, TIME '11:00', 2, 'annual check-up'),
+  (6, CAST(date_trunc('week', CURRENT_DATE) AS DATE) + 8, TIME '14:30', 5, 'radiology follow-up')
+ON CONFLICT DO NOTHING;

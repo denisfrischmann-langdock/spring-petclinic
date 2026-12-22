@@ -47,10 +47,18 @@ CREATE TABLE IF NOT EXISTS pets (
   UNIQUE (owner_id, name)
 ) engine=InnoDB;
 
+-- NOTE: vet_id/start_time were added for vet appointments. MySQL has no
+-- ADD COLUMN IF NOT EXISTS, so a database created before that change must be
+-- recreated (e.g. docker compose down -v) or altered by hand.
 CREATE TABLE IF NOT EXISTS visits (
   id INT(4) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   pet_id INT(4) UNSIGNED,
   visit_date DATE,
   description VARCHAR(255),
-  FOREIGN KEY (pet_id) REFERENCES pets(id)
+  vet_id INT(4) UNSIGNED,
+  start_time TIME,
+  INDEX(visit_date),
+  FOREIGN KEY (pet_id) REFERENCES pets(id),
+  FOREIGN KEY (vet_id) REFERENCES vets(id),
+  CONSTRAINT unique_vet_appointment UNIQUE (vet_id, visit_date, start_time)
 ) engine=InnoDB;

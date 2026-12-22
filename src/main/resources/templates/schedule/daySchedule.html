@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+
+<html xmlns:th="https://www.thymeleaf.org" th:replace="~{fragments/layout :: layout (~{::body},'schedule')}">
+
+<body>
+
+  <h2 th:text="#{scheduleFor(${#temporals.format(date, 'EEEE, yyyy-MM-dd')})}">Schedule for Monday, 2026-12-21</h2>
+
+  <form th:action="@{/schedule}" method="get" class="schedule-nav row g-2 align-items-center" id="schedule-form">
+    <div class="col-auto">
+      <a class="btn btn-primary schedule-nav-btn" th:href="@{/schedule(date=${previousDay})}"
+        th:title="#{previousDay}">
+        <span class="fa fa-chevron-left" aria-hidden="true"></span>
+        <span th:text="#{previousDay}">Previous day</span>
+      </a>
+    </div>
+    <div class="col-auto">
+      <label for="schedule-date" class="visually-hidden" th:text="#{date}">Date</label>
+      <input id="schedule-date" class="form-control" type="date" name="date"
+        th:value="${#temporals.format(date, 'yyyy-MM-dd')}" />
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-primary schedule-nav-btn" th:text="#{show}">Show</button>
+    </div>
+    <div class="col-auto">
+      <a class="btn btn-primary schedule-nav-btn" th:href="@{/schedule(date=${nextDay})}" th:title="#{nextDay}">
+        <span th:text="#{nextDay}">Next day</span>
+        <span class="fa fa-chevron-right" aria-hidden="true"></span>
+      </a>
+    </div>
+    <div class="col-auto" th:unless="${date == today}">
+      <a class="btn btn-primary schedule-nav-btn" th:href="@{/schedule}" th:text="#{today}">Today</a>
+    </div>
+  </form>
+
+  <div th:unless="${workingDay}" class="alert alert-info" id="clinic-closed">
+    <span class="fa fa-info-circle" aria-hidden="true"></span>
+    <span th:text="#{clinicClosed}">The clinic is closed on weekends.</span>
+  </div>
+
+  <div th:if="${workingDay and #lists.isEmpty(schedules)}" class="alert alert-info">
+    <span th:text="#{noVets}">No veterinarians found.</span>
+  </div>
+
+  <div th:if="${workingDay and !#lists.isEmpty(schedules)}" class="table-responsive">
+    <table id="schedule" class="table table-bordered schedule-table">
+      <thead>
+        <tr>
+          <th class="schedule-time" th:text="#{time}">Time</th>
+          <th th:each="schedule : ${schedules}">
+            <span th:text="${schedule.vet().firstName + ' ' + schedule.vet().lastName}">James Carter</span>
+            <br />
+            <small class="schedule-count"
+              th:text="#{appointmentCount(${schedule.appointmentCount()})}">2 appointments</small>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="time, stat : ${timeSlots}">
+          <th scope="row" class="schedule-time"
+            th:text="${#temporals.format(time, 'HH:mm') + ' - ' + #temporals.format(time.plusMinutes(30), 'HH:mm')}">
+            08:00 - 08:30</th>
+          <td th:each="schedule : ${schedules}"
+            th:with="slot=${schedule.slots().size() > stat.index ? schedule.slots().get(stat.index) : null}"
+            th:class="${slot == null or slot.isFree()} ? 'schedule-slot schedule-free' : 'schedule-slot schedule-booked'">
+            <th:block th:if="${slot != null and !slot.isFree()}" th:with="appointment=${slot.appointment()}">
+              <a th:href="@{/owners/{ownerId}(ownerId=${appointment.ownerId()})}" class="schedule-pet"
+                th:text="${appointment.petName()}">Leo</a>
+              <span class="schedule-owner" th:text="${'(' + appointment.ownerName() + ')'}">(George Franklin)</span>
+              <div class="schedule-description" th:text="${appointment.description()}">rabies shot</div>
+            </th:block>
+            <span th:if="${slot == null or slot.isFree()}" class="text-muted" th:text="#{free}">free</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    (function () {
+      var dateInput = document.getElementById("schedule-date");
+      if (dateInput) {
+        dateInput.addEventListener("change", function () {
+          if (dateInput.value) {
+            document.getElementById("schedule-form").submit();
+          }
+        });
+      }
+    })();
+  </script>
+
+</body>
+
+</html>

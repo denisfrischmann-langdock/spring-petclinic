@@ -9539,4 +9539,59 @@ strong {
     margin-top: 10px;
     margin-bottom: 30px; } }
 
+
+/* Vet appointment schedule */
+.schedule-nav {
+  margin-bottom: 20px; }
+  .schedule-nav .schedule-nav-btn {
+    margin-top: 0; }
+
+.schedule-table {
+  table-layout: fixed;
+  background-color: #fff; }
+  .schedule-table .schedule-time {
+    width: 120px;
+    white-space: nowrap; }
+  .schedule-table td.schedule-slot {
+    font-size: 13px;
+    vertical-align: top; }
+  .schedule-table td.schedule-free {
+    color: #838789; }
+  .schedule-table td.schedule-booked {
+    background-color: #e3f1da;
+    border-left: 3px solid #6db33f; }
+  .schedule-table .schedule-pet {
+    font-weight: bold; }
+  .schedule-table .schedule-owner,
+  .schedule-table .schedule-description {
+    color: #34302D; }
+  .schedule-table .schedule-count {
+    color: #f1f1f1;
+    font-weight: normal; }
+
+.slot-hint {
+  display: block;
+  margin-top: 5px;
+  margin-bottom: 10px;
+  color: #838789; }
+
+/* Form validation feedback */
+.has-error .help-inline,
+.has-error .form-control-feedback {
+  display: inline-block;
+  margin-top: 4px;
+  color: #c9302c; }
+
+.has-error .form-control-feedback {
+  margin-right: 4px; }
+
+.has-error .form-control {
+  border-color: #c9302c; }
+
+/* Visits table nested in the owner details */
+.owner-visits th,
+.owner-visits td {
+  padding: 2px 16px 2px 0;
+  white-space: nowrap; }
+
 /*# sourceMappingURL=../../../../../../target/petclinic.css.map */
