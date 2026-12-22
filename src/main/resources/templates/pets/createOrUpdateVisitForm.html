@@ -6,7 +6,7 @@
 
   <h2>
     <th:block th:if="${visit['new']}" th:text="#{new}">New </th:block>
-    Visit
+    <th:block th:text="#{visit}">Visit</th:block>
   </h2>
 
   <b th:text="#{pet}">Pet</b>
@@ -27,9 +27,53 @@
     </tr>
   </table>
 
-  <form th:object="${visit}" class="form-horizontal" method="post">
+  <form th:object="${visit}" class="form-horizontal" method="post" id="visit-form">
     <div class="form-group has-feedback">
       <input th:replace="~{fragments/inputField :: input (#{date}, 'date', 'date')}" />
+
+      <div th:with="valid=${!#fields.hasErrors('vet')}" th:class="${'form-group' + (valid ? '' : ' has-error')}"
+        class="form-group">
+        <label for="vet" class="col-sm-2 control-label" th:text="#{veterinarian}">Veterinarian</label>
+        <div class="col-sm-10">
+          <select class="form-control" th:field="*{vet}">
+            <option value="" th:text="#{selectVet}">Choose a veterinarian</option>
+            <option th:each="v : ${vets}" th:value="${v.id}" th:text="${v.firstName + ' ' + v.lastName}">James
+              Carter</option>
+          </select>
+          <span th:if="${valid}" class="fa fa-ok form-control-feedback" aria-hidden="true"></span>
+          <th:block th:if="${!valid}">
+            <span class="fa fa-remove form-control-feedback" aria-hidden="true"></span>
+            <span class="help-inline" th:errors="*{vet}" th:text="#{error}">Error</span>
+          </th:block>
+        </div>
+      </div>
+
+      <div th:with="valid=${!#fields.hasErrors('startTime')}"
+        th:class="${'form-group' + (valid ? '' : ' has-error')}" class="form-group">
+        <label for="startTime" class="col-sm-2 control-label" th:text="#{timeSlot}">Time Slot</label>
+        <div class="col-sm-10">
+          <select class="form-control" th:field="*{startTime}" th:attr="data-url=@{/appointments/free-slots},
+              data-placeholder=#{selectSlot},
+              data-hint-choose=#{chooseVetAndDate},
+              data-hint-none=#{noFreeSlots},
+              data-hint-available=#{slotLength},
+              data-hint-loading=#{loadingSlots},
+              data-hint-failed=#{slotsLoadFailed}">
+            <option value="" th:text="#{selectSlot}">Choose a time slot</option>
+            <option th:each="slot : ${freeSlots}" th:value="${#temporals.format(slot, 'HH:mm')}"
+              th:text="${#temporals.format(slot, 'HH:mm')}">08:00</option>
+          </select>
+          <span th:if="${valid}" class="fa fa-ok form-control-feedback" aria-hidden="true"></span>
+          <th:block th:if="${!valid}">
+            <span class="fa fa-remove form-control-feedback" aria-hidden="true"></span>
+            <span class="help-inline" th:errors="*{startTime}" th:text="#{error}">Error</span>
+          </th:block>
+          <p id="slot-hint" class="help-block slot-hint"
+            th:text="${visit.vet == null or visit.date == null} ? #{chooseVetAndDate} : (${#lists.isEmpty(freeSlots)} ? #{noFreeSlots} : #{slotLength})">
+            Choose a veterinarian and a date to see available time slots.</p>
+        </div>
+      </div>
+
       <input th:replace="~{fragments/inputField :: input (#{description}, 'description', 'text')}" />
     </div>
 
@@ -46,13 +90,91 @@
   <table class="table table-striped">
     <tr>
       <th th:text="#{date}">Date</th>
+      <th th:text="#{time}">Time</th>
+      <th th:text="#{veterinarian}">Veterinarian</th>
       <th th:text="#{description}">Description</th>
     </tr>
     <tr th:if="${!visit['new']}" th:each="visit : ${pet.visits}">
       <td th:text="${#temporals.format(visit.date, 'yyyy-MM-dd')}"></td>
+      <td
+        th:text="${visit.startTime != null} ? ${#temporals.format(visit.startTime, 'HH:mm') + ' - ' + #temporals.format(visit.endTime, 'HH:mm')} : ''">
+      </td>
+      <td th:text="${visit.vet != null} ? ${visit.vet.firstName + ' ' + visit.vet.lastName} : ''"></td>
       <td th:text=" ${visit.description}"></td>
     </tr>
   </table>
+
+  <script>
+    (function () {
+      var vetSelect = document.getElementById("vet");
+      var dateInput = document.getElementById("date");
+      var slotSelect = document.getElementById("startTime");
+      var hint = document.getElementById("slot-hint");
+      if (!vetSelect || !dateInput || !slotSelect) {
+        return;
+      }
+      var requestCounter = 0;
+
+      function setHint(text) {
+        if (hint) {
+          hint.textContent = text || "";
+        }
+      }
+
+      function resetOptions(slots) {
+        var previous = slotSelect.value;
+        while (slotSelect.options.length) {
+          slotSelect.remove(0);
+        }
+        slotSelect.add(new Option(slotSelect.dataset.placeholder, ""));
+        slots.forEach(function (slot) {
+          slotSelect.add(new Option(slot, slot, false, slot === previous));
+        });
+      }
+
+      function refreshSlots() {
+        var vetId = vetSelect.value;
+        var date = dateInput.value;
+        if (!vetId || !date) {
+          resetOptions([]);
+          setHint(slotSelect.dataset.hintChoose);
+          return;
+        }
+        var requestId = ++requestCounter;
+        slotSelect.disabled = true;
+        setHint(slotSelect.dataset.hintLoading);
+        var url = slotSelect.dataset.url + "?vetId=" + encodeURIComponent(vetId) + "&date=" + encodeURIComponent(date);
+        fetch(url, { headers: { "Accept": "application/json" } })
+          .then(function (response) {
+            if (!response.ok) {
+              throw new Error("HTTP " + response.status);
+            }
+            return response.json();
+          })
+          .then(function (slots) {
+            if (requestId !== requestCounter) {
+              return;
+            }
+            resetOptions(slots);
+            setHint(slots.length ? slotSelect.dataset.hintAvailable : slotSelect.dataset.hintNone);
+          })
+          .catch(function () {
+            if (requestId === requestCounter) {
+              resetOptions([]);
+              setHint(slotSelect.dataset.hintFailed);
+            }
+          })
+          .finally(function () {
+            if (requestId === requestCounter) {
+              slotSelect.disabled = false;
+            }
+          });
+      }
+
+      vetSelect.addEventListener("change", refreshSlots);
+      dateInput.addEventListener("change", refreshSlots);
+    })();
+  </script>
 
 </body>
 

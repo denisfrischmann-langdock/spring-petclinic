@@ -212,3 +212,56 @@ hr {
 @import "typography.scss";
 @import "header.scss";
 @import "responsive.scss";
+
+/* Vet appointment schedule */
+.schedule-nav {
+  margin-bottom: 20px;
+
+  .schedule-nav-btn {
+    margin-top: 0;
+  }
+}
+
+.schedule-table {
+  table-layout: fixed;
+  background-color: #fff;
+
+  .schedule-time {
+    width: 120px;
+    white-space: nowrap;
+  }
+
+  td.schedule-slot {
+    font-size: 13px;
+    vertical-align: top;
+  }
+
+  td.schedule-free {
+    color: $spring-grey;
+  }
+
+  td.schedule-booked {
+    background-color: lighten($spring-green, 38%);
+    border-left: 3px solid $spring-green;
+  }
+
+  .schedule-pet {
+    font-weight: bold;
+  }
+
+  .schedule-owner,
+  .schedule-description {
+    color: $spring-brown;
+  }
+
+  .schedule-count {
+    color: $spring-light-grey;
+    font-weight: normal;
+  }
+}
+
+.slot-hint {
+  display: block;
+  margin-top: 5px;
+  color: $spring-grey;
+}

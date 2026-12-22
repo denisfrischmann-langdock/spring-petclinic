@@ -16,9 +16,19 @@
 
 package org.springframework.samples.petclinic.owner;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -28,12 +38,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.samples.petclinic.appointment.AppointmentService;
+import org.springframework.samples.petclinic.vet.Vet;
 import org.springframework.test.context.aot.DisabledInAotMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
+
+import org.springframework.validation.Errors;
 
 /**
  * Test class for {@link VisitController}
@@ -53,8 +70,15 @@ class VisitControllerTests {
 	@Autowired
 	private MockMvc mockMvc;
 
+	private static final int TEST_VET_ID = 3;
+
 	@MockitoBean
 	private OwnerRepository owners;
+
+	@MockitoBean
+	private AppointmentService appointments;
+
+	private Vet vet;
 
 	@BeforeEach
 	void init() {
@@ -63,6 +87,13 @@ class VisitControllerTests {
 		owner.addPet(pet);
 		pet.setId(TEST_PET_ID);
 		given(this.owners.findById(TEST_OWNER_ID)).willReturn(Optional.of(owner));
+
+		this.vet = new Vet();
+		this.vet.setId(TEST_VET_ID);
+		this.vet.setFirstName("Linda");
+		this.vet.setLastName("Douglas");
+		given(this.appointments.findAllVets()).willReturn(List.of(this.vet));
+		given(this.appointments.findVet(TEST_VET_ID)).willReturn(Optional.of(this.vet));
 	}
 
 	@Test
@@ -116,6 +147,120 @@ class VisitControllerTests {
 			.andExpect(model().attributeHasFieldErrors("visit", "description"))
 			.andExpect(status().isOk())
 			.andExpect(view().name("pets/createOrUpdateVisitForm"));
+	}
+
+	@Test
+	void initNewVisitFormHasVetsAndEmptyFreeSlots() throws Exception {
+		mockMvc.perform(get("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID))
+			.andExpect(status().isOk())
+			.andExpect(model().attribute("vets", List.of(this.vet)))
+			.andExpect(model().attribute("freeSlots", empty()))
+			.andExpect(content().string(containsString("Douglas")));
+	}
+
+	@Test
+	void processNewVisitFormWithAppointmentSuccess() throws Exception {
+		LocalDate date = LocalDate.now().plusDays(1);
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", date.toString())
+				.param("vet", String.valueOf(TEST_VET_ID))
+				.param("startTime", "09:30")
+				.param("description", "Visit Description"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(view().name("redirect:/owners/{ownerId}"));
+		verify(this.appointments).validateBooking(
+				argThat(v -> v.getVet() == this.vet && LocalTime.of(9, 30).equals(v.getStartTime())),
+				any(Errors.class));
+		verify(this.owners).save(any(Owner.class));
+	}
+
+	@Test
+	void processNewVisitFormWithErrorsKeepsVetsAndFreeSlots() throws Exception {
+		LocalDate date = LocalDate.now().plusDays(1);
+		given(this.appointments.findFreeSlots(TEST_VET_ID, date))
+			.willReturn(List.of(LocalTime.of(8, 0), LocalTime.of(8, 30)));
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", date.toString())
+				.param("vet", String.valueOf(TEST_VET_ID))
+				.param("startTime", "09:30")
+				.param("description", ""))
+			.andExpect(status().isOk())
+			.andExpect(model().attributeHasFieldErrors("visit", "description"))
+			.andExpect(model().attribute("vets", List.of(this.vet)))
+			.andExpect(model().attribute("freeSlots", hasSize(2)))
+			.andExpect(content().string(containsString("08:30")))
+			.andExpect(view().name("pets/createOrUpdateVisitForm"));
+		verify(this.owners, never()).save(any(Owner.class));
+	}
+
+	@Test
+	void processNewVisitFormShowsBookingValidationErrors() throws Exception {
+		willAnswer(invocation -> {
+			Errors errors = invocation.getArgument(1);
+			errors.rejectValue("vet", "appointment.vetRequired");
+			errors.rejectValue("startTime", "appointment.outsideHours");
+			return null;
+		}).given(this.appointments).validateBooking(any(Visit.class), any(Errors.class));
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", LocalDate.now().plusDays(1).toString())
+				.param("startTime", "07:30")
+				.param("description", "Visit Description"))
+			.andExpect(status().isOk())
+			.andExpect(model().attributeHasFieldErrorCode("visit", "vet", "appointment.vetRequired"))
+			.andExpect(model().attributeHasFieldErrorCode("visit", "startTime", "appointment.outsideHours"))
+			.andExpect(content().string(containsString("Please choose a veterinarian")))
+			.andExpect(content().string(containsString("between 08:00 and 16:30")))
+			.andExpect(view().name("pets/createOrUpdateVisitForm"));
+		verify(this.owners, never()).save(any(Owner.class));
+	}
+
+	@Test
+	void processNewVisitFormShowsDoubleBookingFromValidation() throws Exception {
+		willAnswer(invocation -> {
+			Errors errors = invocation.getArgument(1);
+			errors.rejectValue("startTime", "appointment.doubleBooked");
+			return null;
+		}).given(this.appointments).validateBooking(any(Visit.class), any(Errors.class));
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", LocalDate.now().plusDays(1).toString())
+				.param("vet", String.valueOf(TEST_VET_ID))
+				.param("startTime", "09:00")
+				.param("description", "Visit Description"))
+			.andExpect(status().isOk())
+			.andExpect(model().attributeHasFieldErrorCode("visit", "startTime", "appointment.doubleBooked"))
+			.andExpect(content().string(containsString("already booked")))
+			.andExpect(view().name("pets/createOrUpdateVisitForm"));
+	}
+
+	@Test
+	void processNewVisitFormHandlesConcurrentDoubleBooking() throws Exception {
+		willThrow(new DataIntegrityViolationException("duplicate slot")).given(this.owners).save(any(Owner.class));
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", LocalDate.now().plusDays(1).toString())
+				.param("vet", String.valueOf(TEST_VET_ID))
+				.param("startTime", "09:00")
+				.param("description", "Visit Description"))
+			.andExpect(status().isOk())
+			.andExpect(model().attributeHasFieldErrorCode("visit", "startTime", "appointment.doubleBooked"))
+			.andExpect(model().attributeExists("vets", "freeSlots"))
+			.andExpect(view().name("pets/createOrUpdateVisitForm"));
+	}
+
+	@Test
+	void unknownVetIdIsBoundAsNull() throws Exception {
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", LocalDate.now().plusDays(1).toString())
+				.param("vet", "999")
+				.param("startTime", "09:00")
+				.param("description", "Visit Description"))
+			.andExpect(status().is3xxRedirection());
+		verify(this.appointments).validateBooking(argThat(v -> v.getVet() == null), any(Errors.class));
 	}
 
 }
